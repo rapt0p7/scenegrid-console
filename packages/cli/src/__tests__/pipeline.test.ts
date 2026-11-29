@@ -189,8 +189,21 @@ describe('FFmpeg Pipeline', () => {
         expect(result.chunks[1].trimStartSamples).toBe(Math.round(0.25 * 44100));
     });
 
-    it('stream isLooping is always true', async () => {
+    it('defaults stream isLooping to false when omitted and preserves chunks', async () => {
         const result = await generateChunkedStream('dummy.wav', 'out', '/assets', 5.0);
+        expect(result.isLooping).toBe(false);
+        expect(result.chunks).toHaveLength(2);
+    });
+
+    it('sets stream isLooping to false when explicitly false', async () => {
+        const result = await generateChunkedStream('dummy.wav', 'out', '/assets', 5.0, 44100, '', false);
+        expect(result.isLooping).toBe(false);
+        expect(result.chunks).toHaveLength(2);
+    });
+
+    it('sets stream isLooping to true when explicitly true', async () => {
+        const result = await generateChunkedStream('dummy.wav', 'out', '/assets', 5.0, 44100, '', true);
         expect(result.isLooping).toBe(true);
+        expect(result.chunks).toHaveLength(2);
     });
 });

@@ -1,12 +1,16 @@
 // oxlint-disable max-depth max-lines-per-function
 // noinspection D
 
-import type { IValidationRule } from '@domain/Validation/Ports/IValidationRule.js';
-import type { IValidationContext } from '@domain/Validation/Ports/IValidationContext.js';
-import { type DeepReadonly, isAbsent, MusicStateId } from '@scene-grid/shared';
 import type { IMusicStateNode, IMusicTransitionEdge } from '@domain/Configuration/Ports/IMusicFSMConfig';
+import type { IValidationContext } from '@domain/Validation/Ports/IValidationContext.js';
+import type { IValidationRule } from '@domain/Validation/Ports/IValidationRule.js';
+
+import QuantizeRule from '@domain/Validation/Rules/QuantizeRule.js';
+import { type DeepReadonly, isAbsent, MusicStateId } from '@scene-grid/shared';
 
 export default class MusicFSMRule implements IValidationRule {
+    constructor(private readonly quantizeRule = new QuantizeRule()) {}
+
     public validate(context: IValidationContext) {
         if (isAbsent(context.config.musicFSM) || Object.keys(context.config.musicFSM).length === 0) return;
 
@@ -49,11 +53,7 @@ export default class MusicFSMRule implements IValidationRule {
                 const soundCfg = context.config.soundMap[node.soundId];
                 if (isAbsent(soundCfg)) {
                     context.addError(`${nodePath}.soundId "${node.soundId}" does not exist in soundMap.`);
-                } else if (!context.isSmartLoop(soundCfg)) {
-                    context.addError(
-                        `${nodePath}.soundId "${node.soundId}" is linked to MusicFSM, but its config type in soundMap is NOT smartLoop.`
-                    );
-                } else {
+                } else if (context.isSmartLoop(soundCfg)) {
                     if (context.assertRequiredType(`${nodePath}.sequencerRegion`, node.sequencerRegion, 'string')) {
                         if (isAbsent(soundCfg.smartLoop.regions[node.sequencerRegion])) {
                             context.addError(
@@ -61,6 +61,10 @@ export default class MusicFSMRule implements IValidationRule {
                             );
                         }
                     }
+                } else {
+                    context.addError(
+                        `${nodePath}.soundId "${node.soundId}" is linked to MusicFSM, but its config type in soundMap is NOT smartLoop.`
+                    );
                 }
             }
 
@@ -102,6 +106,8 @@ export default class MusicFSMRule implements IValidationRule {
             return;
         }
 
+        this.quantizeRule.validate(context, `${path}.syncRule`, edge.syncRule, { required: true });
+
         if (edge.transitionRegionName !== undefined && edge.transitionRegionName !== '') {
             if (isAbsent(targetNode.soundId)) {
                 context.addError(
@@ -114,17 +120,17 @@ export default class MusicFSMRule implements IValidationRule {
                     context.addError(
                         `${path}.transitionRegionName points to soundId "${targetNode.soundId}" which does not exist in soundMap.`
                     );
-                } else if (!context.isSmartLoop(targetSoundCfg)) {
-                    context.addError(
-                        `${path}.transitionRegionName requires target sound "${targetNode.soundId}" to be a smartLoop.`
-                    );
-                } else {
+                } else if (context.isSmartLoop(targetSoundCfg)) {
                     const regions = targetSoundCfg.smartLoop.regions;
                     if (isAbsent(regions) || isAbsent(regions[edge.transitionRegionName])) {
                         context.addError(
                             `${path}.transitionRegionName "${edge.transitionRegionName}" is missing from smartLoop.regions inside sound "${targetNode.soundId}".`
                         );
                     }
+                } else {
+                    context.addError(
+                        `${path}.transitionRegionName requires target sound "${targetNode.soundId}" to be a smartLoop.`
+                    );
                 }
             }
         }

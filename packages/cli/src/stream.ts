@@ -21,7 +21,8 @@ export async function generateChunkedStream(
     baseUrl: string,
     durationSec: number,
     sampleRate: number = 44100,
-    hashSuffix: string = ''
+    hashSuffix: string = '',
+    isLooping: boolean = false
 ): Promise<IStreamManifestLocal> {
     const CHUNK_SECONDS = 5;
     const TRIM_SECONDS = 0.25;
@@ -93,7 +94,7 @@ export async function generateChunkedStream(
     await Promise.all(encodePromises);
 
     return {
-        isLooping: true,
+        isLooping,
         chunks
     };
 }

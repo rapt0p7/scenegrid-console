@@ -547,7 +547,7 @@ describe('AudioBusSystem', () => {
             };
         });
 
-        it('should return 0 in getDefaultGain if config or gain is missing', () => {
+        it('should return 1 in getDefaultGain if config, bus entry, or gain is missing', () => {
             const systemNoConfig = new AudioBusSystem({
                 context: mockContext,
                 automation: mockAutomation,
@@ -555,7 +555,7 @@ describe('AudioBusSystem', () => {
                 busConfig: null as any,
                 pluginFactory: mockPluginFactory
             });
-            expect(systemNoConfig.getDefaultGain('sfx' as BusId)).toBe(0);
+            expect(systemNoConfig.getDefaultGain('sfx' as BusId)).toBe(1);
 
             const systemNoGain = new AudioBusSystem({
                 context: mockContext,
@@ -564,7 +564,25 @@ describe('AudioBusSystem', () => {
                 busConfig: { sfx: {} },
                 pluginFactory: mockPluginFactory
             });
-            expect(systemNoGain.getDefaultGain('sfx' as BusId)).toBe(0);
+            expect(systemNoGain.getDefaultGain('sfx' as BusId)).toBe(1);
+
+            const systemMissingBus = new AudioBusSystem({
+                context: mockContext,
+                automation: mockAutomation,
+                masterOutput: mockMasterOutput,
+                busConfig: { music: { gain: 0.5 } },
+                pluginFactory: mockPluginFactory
+            });
+            expect(systemMissingBus.getDefaultGain('sfx' as BusId)).toBe(1);
+
+            const systemZeroGain = new AudioBusSystem({
+                context: mockContext,
+                automation: mockAutomation,
+                masterOutput: mockMasterOutput,
+                busConfig: { sfx: { gain: 0 } },
+                pluginFactory: mockPluginFactory
+            });
+            expect(systemZeroGain.getDefaultGain('sfx' as BusId)).toBe(0);
         });
 
         it('should fallback if sidechain disappears between get calls in computeOfflineGainTransition', async () => {

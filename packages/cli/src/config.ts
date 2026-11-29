@@ -35,7 +35,7 @@ export async function resolveConfig(readonlyArgv: readonly string[]): Promise<CL
         .option('--hash', 'Append MD5 hash to generated file names')
         .option(
             '-a, --aliases <path>',
-            'Path to JSON file mapping logical SoundIds to physical basenames or { file, priority } entries'
+            'Path to JSON file mapping logical SoundIds to physical basenames or { file, priority, isLooping } entries'
         );
 
     program.parse([...readonlyArgv]);

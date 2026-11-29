@@ -17,6 +17,7 @@ export type AliasEntry =
     | {
           readonly file: string;
           readonly priority?: ManifestPriority;
+          readonly isLooping?: boolean;
       };
 
 export type AliasMap = Record<string, AliasEntry>;
@@ -24,6 +25,7 @@ export type AliasMap = Record<string, AliasEntry>;
 interface ResolvedAlias {
     readonly logicalId: string;
     readonly priority?: ManifestPriority;
+    readonly isLooping?: boolean;
 }
 
 interface ManifestSoundEntry {
@@ -64,6 +66,14 @@ function parseManifestPriority(logicalId: string, value: unknown): ManifestPrior
     throw new Error(`Invalid alias priority for "${logicalId}": expected "high" or "low".`);
 }
 
+function parseAliasIsLooping(logicalId: string, value: unknown): boolean | undefined {
+    if (value === undefined) return undefined;
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    throw new Error(`Invalid alias isLooping for "${logicalId}": expected boolean.`);
+}
+
 function parseStructuredAliasEntry(
     logicalId: string,
     obj: Record<string, unknown>
@@ -72,11 +82,13 @@ function parseStructuredAliasEntry(
         throw new Error(`Invalid alias entry for "${logicalId}": expected non-empty string "file".`);
     }
     const priority = parseManifestPriority(logicalId, obj.priority);
+    const isLooping = parseAliasIsLooping(logicalId, obj.isLooping);
     return {
         file: obj.file,
         alias: {
             logicalId,
-            ...(priority === undefined ? {} : { priority })
+            ...(priority === undefined ? {} : { priority }),
+            ...(isLooping === undefined ? {} : { isLooping })
         }
     };
 }
@@ -93,7 +105,7 @@ export function parseAliasEntry(logicalId: string, entry: unknown): { file: stri
         return parseStructuredAliasEntry(logicalId, entry);
     }
 
-    throw new Error(`Invalid alias entry for "${logicalId}": expected string or { file, priority? }.`);
+    throw new Error(`Invalid alias entry for "${logicalId}": expected string or { file, priority?, isLooping? }.`);
 }
 
 export interface ProcessOptions {
@@ -158,6 +170,22 @@ function sortMapToRecord<T>(map: ReadonlyMap<string, T>): Record<string, T> {
     return Object.fromEntries(sortedEntries);
 }
 
+function resolveStreamIsLooping(basename: string, resolvedAliases: readonly ResolvedAlias[]): boolean {
+    const expected = resolvedAliases[0].isLooping ?? false;
+
+    for (let i = 1; i < resolvedAliases.length; i++) {
+        const aliasLooping = resolvedAliases[i].isLooping ?? false;
+        if (aliasLooping !== expected) {
+            const ids = resolvedAliases.map(entry => entry.logicalId).join(', ');
+            throw new Error(
+                `Conflicting stream isLooping metadata for physical asset "${basename}": logical IDs [${ids}] resolve to different isLooping values.`
+            );
+        }
+    }
+
+    return expected;
+}
+
 async function processSingleAsset(
     file: string,
     options: ProcessOptions,
@@ -177,13 +205,15 @@ async function processSingleAsset(
     const resolvedAliases: readonly ResolvedAlias[] = invertedAliases.get(basename) ?? [{ logicalId: basename }];
 
     if (route === 'chunk') {
+        const isLooping = resolveStreamIsLooping(basename, resolvedAliases);
         const streamOut = await generateChunkedStream(
             inputPath,
             outputDir,
             baseUrl,
             metadata.durationSec,
             metadata.sampleRate,
-            hashSuffix
+            hashSuffix,
+            isLooping
         );
         const streamManifestPath = path.join(outputDir, `${basename}${hashSuffix}.json`);
         fs.writeFileSync(streamManifestPath, JSON.stringify(streamOut, null, 4) + '\n');

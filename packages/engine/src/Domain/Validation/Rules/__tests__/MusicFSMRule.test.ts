@@ -33,13 +33,13 @@ describe('MusicFSMRule', () => {
                             id: 'A',
                             soundId: 's1',
                             sequencerRegion: 'r1',
-                            edges: [{ targetState: 'B', conditions: [] }]
+                            edges: [{ targetState: 'B', syncRule: 'Immediate', conditions: [] }]
                         },
                         B: {
                             id: 'B',
                             soundId: 's1',
                             sequencerRegion: 'r1',
-                            edges: [{ targetState: 'A', conditions: [] }]
+                            edges: [{ targetState: 'A', syncRule: 'NextBar', conditions: [] }]
                         }
                     }
                 }
@@ -237,10 +237,10 @@ describe('MusicFSMRule', () => {
                             soundId: 's_smart',
                             sequencerRegion: 'intro',
                             edges: [
-                                { targetState: 'StateB', transitionRegionName: 'trans_bridge' },
-                                { targetState: 'StateC', transitionRegionName: 'trans_bridge' },
-                                { targetState: 'StateD', transitionRegionName: 'trans_bridge' },
-                                { targetState: 'StateE', transitionRegionName: 'missing_region' }
+                                { targetState: 'StateB', syncRule: 'Immediate', transitionRegionName: 'trans_bridge' },
+                                { targetState: 'StateC', syncRule: 'Immediate', transitionRegionName: 'trans_bridge' },
+                                { targetState: 'StateD', syncRule: 'Immediate', transitionRegionName: 'trans_bridge' },
+                                { targetState: 'StateE', syncRule: 'Immediate', transitionRegionName: 'missing_region' }
                             ]
                         } as any,
                         StateB: { id: 'StateB' } as any,
@@ -281,7 +281,7 @@ describe('MusicFSMRule', () => {
                             id: 'StateA',
                             soundId: 's_smart',
                             sequencerRegion: 'r1',
-                            edges: [{ targetState: 'StateA', stingerId: 'sfx_ghost_stinger' }]
+                            edges: [{ targetState: 'StateA', syncRule: 'Immediate', stingerId: 'sfx_ghost_stinger' }]
                         } as any
                     }
                 }
@@ -309,6 +309,7 @@ describe('MusicFSMRule', () => {
                             edges: [
                                 {
                                     targetState: 'StateA',
+                                    syncRule: 'Immediate',
                                     conditions: [null as any, { param: 'unregistered_rtpc_param' }]
                                 }
                             ]
@@ -508,8 +509,18 @@ describe('MusicFSMRule', () => {
                                 soundId: 's1',
                                 sequencerRegion: 'r1',
                                 edges: [
-                                    { targetState: 'StateB', transitionRegionName: undefined, conditions: [] },
-                                    { targetState: 'StateB', transitionRegionName: '', conditions: [] } // Empty string
+                                    {
+                                        targetState: 'StateB',
+                                        syncRule: 'Immediate',
+                                        transitionRegionName: undefined,
+                                        conditions: []
+                                    },
+                                    {
+                                        targetState: 'StateB',
+                                        syncRule: 'Immediate',
+                                        transitionRegionName: '',
+                                        conditions: []
+                                    } // Empty string
                                 ]
                             } as any,
                             StateB: {
@@ -551,6 +562,7 @@ describe('MusicFSMRule', () => {
                                 edges: [
                                     {
                                         targetState: 'StateA',
+                                        syncRule: 'Immediate',
                                         stingerId: 's_stinger',
                                         conditions: [{ param: 'intensity' }]
                                     }
@@ -574,6 +586,106 @@ describe('MusicFSMRule', () => {
                     'intensity',
                     'string'
                 );
+            });
+        });
+
+        describe('syncRule validation', () => {
+            it('should accept every supported QuantizeType variant on local and global edges', () => {
+                const rule = new MusicFSMRule();
+                const variants = [
+                    'Immediate',
+                    'NextBeat',
+                    'NextBar',
+                    { type: 'NextGridDivision', division: '1/4' },
+                    { type: 'NextGridDivision', division: '1/8' },
+                    { type: 'NextGridDivision', division: '1/16' },
+                    { type: 'NextGridDivision', division: '1/32' },
+                    { type: 'ExactPulse', pulseOffset: 0 },
+                    { type: 'ExactPulse', pulseOffset: 480 }
+                ] as const;
+
+                for (const syncRule of variants) {
+                    const context = createStubContext({
+                        soundMap: { s1: { smartLoop: { regions: { r1: [0, 1000] } } } as any },
+                        musicFSM: {
+                            initialState: 'StateA',
+                            globalEdges: [{ targetState: 'StateA', syncRule, conditions: [], interruptable: true }],
+                            states: {
+                                StateA: {
+                                    id: 'StateA',
+                                    soundId: 's1',
+                                    sequencerRegion: 'r1',
+                                    edges: [{ targetState: 'StateA', syncRule, conditions: [], interruptable: true }]
+                                }
+                            }
+                        }
+                    } as unknown as Partial<IConsistencyCheckerPayload>);
+
+                    rule.validate(context);
+                    expect(context.getErrors()).toHaveLength(0);
+                }
+            });
+
+            it('should reject missing and invalid syncRule values on local and global edges via QuantizeRule', () => {
+                const rule = new MusicFSMRule();
+                const context = createStubContext({
+                    soundMap: { s1: { smartLoop: { regions: { r1: [0, 1000] } } } as any },
+                    musicFSM: {
+                        initialState: 'StateA',
+                        globalEdges: [
+                            { targetState: 'StateA', conditions: [], interruptable: true },
+                            { targetState: 'StateA', syncRule: 'NextMeasure', conditions: [], interruptable: true }
+                        ],
+                        states: {
+                            StateA: {
+                                id: 'StateA',
+                                soundId: 's1',
+                                sequencerRegion: 'r1',
+                                edges: [
+                                    { targetState: 'StateA', syncRule: null, conditions: [] },
+                                    { targetState: 'StateA', syncRule: 123, conditions: [] },
+                                    { targetState: 'StateA', syncRule: ['NextBar'], conditions: [] },
+                                    { targetState: 'StateA', syncRule: { type: 'UnknownMode' }, conditions: [] },
+                                    {
+                                        targetState: 'StateA',
+                                        syncRule: { type: 'NextGridDivision', division: '1/6' },
+                                        conditions: []
+                                    },
+                                    {
+                                        targetState: 'StateA',
+                                        syncRule: { type: 'ExactPulse', pulseOffset: -1 },
+                                        conditions: []
+                                    },
+                                    {
+                                        targetState: 'StateA',
+                                        syncRule: { type: 'ExactPulse', pulseOffset: Number.NaN },
+                                        conditions: []
+                                    },
+                                    {
+                                        targetState: 'StateA',
+                                        syncRule: { type: 'ExactPulse', pulseOffset: '480' },
+                                        conditions: []
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                } as unknown as Partial<IConsistencyCheckerPayload>);
+
+                rule.validate(context);
+
+                expect(context.getErrors()).toEqual([
+                    'Missing required field at "musicFSM.globalEdges[0].syncRule"',
+                    "Invalid quantize value \"NextMeasure\" at \"musicFSM.globalEdges[1].syncRule\". Expected 'Immediate', 'NextBeat', 'NextBar', NextGridDivision, or ExactPulse.",
+                    'Missing required field at "musicFSM.states.StateA.edges[0].syncRule"',
+                    'Type Error at "musicFSM.states.StateA.edges[1].syncRule": expected QuantizeType string or object, got number',
+                    'Type Error at "musicFSM.states.StateA.edges[2].syncRule": expected QuantizeType string or object, got array',
+                    'Invalid quantize type "UnknownMode" at "musicFSM.states.StateA.edges[3].syncRule.type". Expected \'NextGridDivision\' or \'ExactPulse\'.',
+                    "Invalid grid division \"1/6\" at \"musicFSM.states.StateA.edges[4].syncRule.division\". Expected '1/4', '1/8', '1/16', or '1/32'.",
+                    'Invalid pulseOffset at "musicFSM.states.StateA.edges[5].syncRule.pulseOffset": must be a finite non-negative number.',
+                    'Invalid pulseOffset at "musicFSM.states.StateA.edges[6].syncRule.pulseOffset": must be a finite non-negative number.',
+                    'Type Error at "musicFSM.states.StateA.edges[7].syncRule.pulseOffset": expected number, got string'
+                ]);
             });
         });
     });
