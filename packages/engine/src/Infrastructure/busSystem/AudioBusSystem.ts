@@ -90,10 +90,10 @@ export default class AudioBusSystem implements IAudioBusSystem {
 
     public getDefaultGain(busId: BusId): number {
         if (!this.busConfig) {
-            return 0;
+            return 1;
         }
 
-        return this.busConfig[busId].gain ?? 0;
+        return this.busConfig[busId]?.gain ?? 1;
     }
 
     public getBaseBusConfig(busId: BusId): IBus | undefined {

@@ -49,11 +49,11 @@ You can configure the CLI via cosmiconfig (`.scenegridrc`, etc) or via flags:
 - `--streamExclusions <regexes...>`: Patterns to exclude from stream routing.
 - `--streamPriority <priority>`: Priority for chunk-routed streams (`"high"` or `"low"`, default: `"high"`).
 - `--hash`: Append MD5 hash to generated file names.
-- `-a, --aliases <path>`: Path to JSON file mapping logical SoundIds to source physical basenames and optional manifest priority metadata.
+- `-a, --aliases <path>`: Path to JSON file mapping logical SoundIds to source physical basenames and optional manifest metadata (`priority`, `isLooping`).
 
-## Aliases & Manifest Priority Metadata
+## Aliases & Manifest Metadata
 
-`aliases.json` supports both shorthand string mappings and structured entries that preserve per-sound manifest/asset routing priority (`"high" | "low"`, runtime default `"low"`):
+`aliases.json` supports both shorthand string mappings and structured entries that preserve per-sound manifest/asset routing `priority` (`"high" | "low"`, runtime default `"low"`) and chunked stream loop intent (`isLooping?: boolean`, default `false`):
 
 ```json
 {
@@ -61,11 +61,18 @@ You can configure the CLI via cosmiconfig (`.scenegridrc`, etc) or via flags:
     "explosion": {
         "file": "freesound_community-explosion-42132",
         "priority": "high"
+    },
+    "bgmLoop": {
+        "file": "background-theme-long",
+        "priority": "high",
+        "isLooping": true
     }
 }
 ```
 
 Manifest `priority` (`"high" | "low"`) governs preloading and RAM-quota accounting separately from game voice-stealing priority (`IVoiceConfig.priority`).
+
+For chunk-routed streams, generated stream manifests emit `isLooping: true` only when `isLooping` is explicitly `true`, and `isLooping: false` when `isLooping` is `false` or omitted (so unmarked long-form assets do not loop unexpectedly). When multiple aliases map to the same chunk-routed physical file, they must agree on `isLooping`.
 
 ## Hand-off Boundary (Studio / Host Application)
 

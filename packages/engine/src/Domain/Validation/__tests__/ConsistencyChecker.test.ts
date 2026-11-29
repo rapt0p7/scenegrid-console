@@ -2786,6 +2786,103 @@ describe('ConsistencyChecker', () => {
 
                 expect(ConsistencyChecker.validate(config)).toBe(false);
             });
+
+            it('should validate QuantizeType object variants on syncRule and fail on invalid or missing syncRule', () => {
+                const baseConfig = {
+                    buses: { master: {} },
+                    rtpcManifest: {},
+                    events: {},
+                    manifest: {},
+                    snapshots: {},
+                    soundMap: {
+                        smartLoop: {
+                            busId: 'master',
+                            smartLoop: { bpm: 120, regions: { A: [0, 1000] } }
+                        }
+                    }
+                };
+
+                expect(
+                    ConsistencyChecker.validate({
+                        ...baseConfig,
+                        musicFSM: {
+                            initialState: 'phase_A',
+                            globalEdges: [
+                                {
+                                    targetState: 'phase_A',
+                                    conditions: [],
+                                    syncRule: { type: 'ExactPulse', pulseOffset: 480 },
+                                    interruptable: true
+                                }
+                            ],
+                            states: {
+                                phase_A: {
+                                    id: 'phase_A',
+                                    soundId: 'smartLoop',
+                                    sequencerRegion: 'A',
+                                    edges: [
+                                        {
+                                            targetState: 'phase_A',
+                                            conditions: [],
+                                            syncRule: { type: 'NextGridDivision', division: '1/8' },
+                                            interruptable: true
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    } as any)
+                ).toBe(true);
+
+                expect(
+                    ConsistencyChecker.validate({
+                        ...baseConfig,
+                        musicFSM: {
+                            initialState: 'phase_A',
+                            globalEdges: [],
+                            states: {
+                                phase_A: {
+                                    id: 'phase_A',
+                                    soundId: 'smartLoop',
+                                    sequencerRegion: 'A',
+                                    edges: [
+                                        {
+                                            targetState: 'phase_A',
+                                            conditions: [],
+                                            syncRule: 'NextMeasure',
+                                            interruptable: true
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    } as any)
+                ).toBe(false);
+
+                expect(
+                    ConsistencyChecker.validate({
+                        ...baseConfig,
+                        musicFSM: {
+                            initialState: 'phase_A',
+                            globalEdges: [],
+                            states: {
+                                phase_A: {
+                                    id: 'phase_A',
+                                    soundId: 'smartLoop',
+                                    sequencerRegion: 'A',
+                                    edges: [
+                                        {
+                                            targetState: 'phase_A',
+                                            conditions: [],
+                                            interruptable: true
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    } as any)
+                ).toBe(false);
+            });
         });
     });
 });

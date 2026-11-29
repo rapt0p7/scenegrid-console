@@ -53,7 +53,7 @@ describe('CLI Configuration Merging', () => {
         expect(helpOutput).toContain('Priority for streams ("high" or "low")');
         expect(helpOutput).toContain('Append MD5 hash to generated file names');
         expect(helpOutput).toContain(
-            'Path to JSON file mapping logical SoundIds to physical basenames or { file, priority } entries'
+            'Path to JSON file mapping logical SoundIds to physical basenames or { file, priority, isLooping } entries'
         );
 
         exitSpy.mockRestore();

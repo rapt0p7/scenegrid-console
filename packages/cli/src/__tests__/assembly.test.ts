@@ -37,10 +37,11 @@ vi.mock('../stream.js', () => ({
                 baseUrl: string,
                 _dur: number,
                 _sr: number,
-                hashSuffix: string = ''
+                hashSuffix: string = '',
+                isLooping: boolean = false
             ) => {
                 const basename = require('node:path').basename(inputPath, require('node:path').extname(inputPath));
-                return { chunks: [{ url: `${baseUrl}/${basename}${hashSuffix}_000.ogg` }] };
+                return { isLooping, chunks: [{ url: `${baseUrl}/${basename}${hashSuffix}_000.ogg` }] };
             }
         )
 }));
@@ -401,7 +402,7 @@ describe('Pipeline Assembly', () => {
 
         mockFs.readFileSync.mockReturnValueOnce(JSON.stringify({ bad_entry: 123 }));
         await expect(processAssets({ ...DEFAULT_PROCESS_OPTS, aliases: 'aliases.json' })).rejects.toThrow(
-            'Invalid alias entry for "bad_entry": expected string or { file, priority? }.'
+            'Invalid alias entry for "bad_entry": expected string or { file, priority?, isLooping? }.'
         );
 
         mockFs.readFileSync.mockReturnValueOnce(JSON.stringify({ blank_string: '   ' }));
@@ -412,6 +413,121 @@ describe('Pipeline Assembly', () => {
         mockFs.readFileSync.mockReturnValueOnce(JSON.stringify({ missing_file: { priority: 'high' } }));
         await expect(processAssets({ ...DEFAULT_PROCESS_OPTS, aliases: 'aliases.json' })).rejects.toThrow(
             'Invalid alias entry for "missing_file": expected non-empty string "file".'
+        );
+    });
+
+    it('emits isLooping: true in chunked stream manifest when explicitly marked in aliases', async () => {
+        (pcmModule.calculatePCMSize as ReturnType<typeof vi.fn>).mockReturnValue(20.0);
+        mockFs.readdirSync.mockReturnValue(['bgm.wav']);
+        mockFs.readFileSync.mockReturnValue(
+            JSON.stringify({
+                bgm_main: { file: 'bgm', priority: 'high', isLooping: true }
+            })
+        );
+
+        await processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' });
+
+        const streamManifestCall = mockFs.writeFileSync.mock.calls.find((c: any[]) =>
+            String(c[0]).endsWith('bgm.json')
+        );
+        expect(streamManifestCall).toBeDefined();
+        const streamManifest = JSON.parse(streamManifestCall![1] as string);
+        expect(streamManifest).toEqual({
+            isLooping: true,
+            chunks: [{ url: '/assets/bgm_000.ogg' }]
+        });
+
+        const soundManifestCall = mockFs.writeFileSync.mock.calls.find((c: any[]) =>
+            String(c[0]).includes('sound-manifest')
+        );
+        const soundManifest = JSON.parse(soundManifestCall![1] as string);
+        expect(soundManifest.bgm_main).toEqual({
+            url: '/assets/bgm.json',
+            priority: 'high',
+            isStream: true
+        });
+    });
+
+    it('emits isLooping: false in chunked stream manifest for explicit false or omitted metadata', async () => {
+        (pcmModule.calculatePCMSize as ReturnType<typeof vi.fn>).mockReturnValue(20.0);
+
+        // 1. Explicit isLooping: false
+        mockFs.readdirSync.mockReturnValue(['cutscene.wav']);
+        mockFs.readFileSync.mockReturnValue(
+            JSON.stringify({
+                cutscene_intro: { file: 'cutscene', isLooping: false }
+            })
+        );
+        await processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' });
+
+        let streamCall = mockFs.writeFileSync.mock.calls.find((c: any[]) => String(c[0]).endsWith('cutscene.json'));
+        expect(JSON.parse(streamCall![1] as string).isLooping).toBe(false);
+
+        // 2. No aliases file (omitted metadata)
+        vi.clearAllMocks();
+        mockValidate.mockReturnValue([true, { errors: [], warnings: [] }]);
+        mockFs.existsSync.mockReturnValue(true);
+        mockFs.readdirSync.mockReturnValue(['narration.wav']);
+        await processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0 });
+
+        streamCall = mockFs.writeFileSync.mock.calls.find((c: any[]) => String(c[0]).endsWith('narration.json'));
+        expect(JSON.parse(streamCall![1] as string).isLooping).toBe(false);
+
+        // 3. Shorthand string alias and structured alias without isLooping
+        vi.clearAllMocks();
+        mockValidate.mockReturnValue([true, { errors: [], warnings: [] }]);
+        mockFs.existsSync.mockReturnValue(true);
+        mockFs.readdirSync.mockReturnValue(['shorthand.wav', 'structured.wav']);
+        mockFs.readFileSync.mockReturnValue(
+            JSON.stringify({
+                short_id: 'shorthand',
+                struct_id: { file: 'structured', priority: 'low' }
+            })
+        );
+        await processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' });
+
+        const shortCall = mockFs.writeFileSync.mock.calls.find((c: any[]) => String(c[0]).endsWith('shorthand.json'));
+        const structCall = mockFs.writeFileSync.mock.calls.find((c: any[]) => String(c[0]).endsWith('structured.json'));
+        expect(JSON.parse(shortCall![1] as string).isLooping).toBe(false);
+        expect(JSON.parse(structCall![1] as string).isLooping).toBe(false);
+    });
+
+    it('allows multiple aliases for the same chunked file when isLooping matches and rejects conflicts', async () => {
+        (pcmModule.calculatePCMSize as ReturnType<typeof vi.fn>).mockReturnValue(20.0);
+        mockFs.readdirSync.mockReturnValue(['bgm.wav']);
+
+        mockFs.readFileSync.mockReturnValueOnce(
+            JSON.stringify({
+                bgm_a: { file: 'bgm', isLooping: true },
+                bgm_b: { file: 'bgm', isLooping: true }
+            })
+        );
+        await processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' });
+        const streamCall = mockFs.writeFileSync.mock.calls.find((c: any[]) => String(c[0]).endsWith('bgm.json'));
+        expect(JSON.parse(streamCall![1] as string).isLooping).toBe(true);
+
+        mockFs.readFileSync.mockReturnValueOnce(
+            JSON.stringify({
+                bgm_loop: { file: 'bgm', isLooping: true },
+                bgm_oneshot: { file: 'bgm', isLooping: false }
+            })
+        );
+        await expect(
+            processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' })
+        ).rejects.toThrow(
+            'Conflicting stream isLooping metadata for physical asset "bgm": logical IDs [bgm_loop, bgm_oneshot] resolve to different isLooping values.'
+        );
+
+        mockFs.readFileSync.mockReturnValueOnce(
+            JSON.stringify({
+                bgm_loop: { file: 'bgm', isLooping: true },
+                bgm_default: 'bgm'
+            })
+        );
+        await expect(
+            processAssets({ ...DEFAULT_PROCESS_OPTS, quotaMb: 10.0, aliases: 'aliases.json' })
+        ).rejects.toThrow(
+            'Conflicting stream isLooping metadata for physical asset "bgm": logical IDs [bgm_loop, bgm_default] resolve to different isLooping values.'
         );
     });
 });
@@ -430,9 +546,17 @@ describe('parseAliasEntry', () => {
             file: 'boom_raw',
             alias: { logicalId: 'explosion_high', priority: 'high' }
         });
+        expect(parseAliasEntry('bgm_loop', { file: 'bgm_raw', priority: 'high', isLooping: true })).toEqual({
+            file: 'bgm_raw',
+            alias: { logicalId: 'bgm_loop', priority: 'high', isLooping: true }
+        });
+        expect(parseAliasEntry('bgm_oneshot', { file: 'bgm_raw', isLooping: false })).toEqual({
+            file: 'bgm_raw',
+            alias: { logicalId: 'bgm_oneshot', isLooping: false }
+        });
     });
 
-    it('rejects empty string, missing/blank file, invalid priority, null, and array entries', () => {
+    it('rejects empty string, missing/blank file, invalid priority/isLooping, null, and array entries', () => {
         expect(() => parseAliasEntry('empty_str', '')).toThrow(
             'Invalid alias entry for "empty_str": physical filename must be a non-empty string.'
         );
@@ -448,11 +572,20 @@ describe('parseAliasEntry', () => {
         expect(() => parseAliasEntry('bad_prio', { file: 'dummy', priority: 'urgent' })).toThrow(
             'Invalid alias priority for "bad_prio": expected "high" or "low".'
         );
+        expect(() => parseAliasEntry('bad_loop_str', { file: 'dummy', isLooping: 'true' })).toThrow(
+            'Invalid alias isLooping for "bad_loop_str": expected boolean.'
+        );
+        expect(() => parseAliasEntry('bad_loop_num', { file: 'dummy', isLooping: 1 })).toThrow(
+            'Invalid alias isLooping for "bad_loop_num": expected boolean.'
+        );
+        expect(() => parseAliasEntry('bad_loop_null', { file: 'dummy', isLooping: null })).toThrow(
+            'Invalid alias isLooping for "bad_loop_null": expected boolean.'
+        );
         expect(() => parseAliasEntry('null_entry', null)).toThrow(
-            'Invalid alias entry for "null_entry": expected string or { file, priority? }.'
+            'Invalid alias entry for "null_entry": expected string or { file, priority?, isLooping? }.'
         );
         expect(() => parseAliasEntry('array_entry', ['dummy'])).toThrow(
-            'Invalid alias entry for "array_entry": expected string or { file, priority? }.'
+            'Invalid alias entry for "array_entry": expected string or { file, priority?, isLooping? }.'
         );
     });
 });

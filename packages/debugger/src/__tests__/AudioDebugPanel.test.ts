@@ -437,6 +437,8 @@ describe('initAudioDebugPanel', () => {
                 busSystem: {
                     sidechains: { get: vi.fn().mockReturnValue(undefined) }
                 },
+                masterOutput: undefined,
+                router: undefined,
                 rtpcManager: {},
                 config: {
                     buses: { music: {} }
@@ -460,6 +462,8 @@ describe('initAudioDebugPanel', () => {
             spatial: { setSoundPosition: vi.fn() },
             music: { playLoop: vi.fn(), stopLoop: vi.fn(), transitionTo: vi.fn() },
             _debug: {
+                busSystem: undefined,
+                masterOutput: undefined,
                 router: {
                     soundController: {
                         debugPool: { globalVoiceLimit: 24 }
