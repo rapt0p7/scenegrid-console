@@ -72,6 +72,22 @@ const applyIcon = (component: any, iconId: string, text: string) => {
     return component;
 };
 
+interface ISfxInspectableConfig {
+    readonly busId?: unknown;
+    readonly isScatterer?: unknown;
+    readonly sources?: unknown;
+}
+
+interface IMasterOutputDebug {
+    mute(): void;
+    unmute(): void;
+    setVolume(volume: number): void;
+}
+
+interface IBusSystemDebug {
+    getCurrentRealGain(busId: string): number | undefined;
+}
+
 const isSfxBusId = (busId: unknown): boolean => typeof busId === 'string' && busId.toLowerCase().includes('sfx');
 
 const extractSourceId = (source: unknown): string | undefined => {
@@ -81,8 +97,8 @@ const extractSourceId = (source: unknown): string | undefined => {
 };
 
 const hasSfxScattererSource = (
-    soundMap: Record<string, any>,
-    cfg: Record<string, any>,
+    soundMap: Record<string, unknown>,
+    cfg: ISfxInspectableConfig,
     visited: Set<string>
 ): boolean => {
     if (cfg.isScatterer !== true || !Array.isArray(cfg.sources)) return false;
@@ -94,7 +110,7 @@ const hasSfxScattererSource = (
 };
 
 export function isSfxSound(
-    soundMap: Record<string, any> | undefined,
+    soundMap: Record<string, unknown> | undefined,
     id: string,
     visited: Set<string> = new Set()
 ): boolean {
@@ -102,7 +118,8 @@ export function isSfxSound(
 
     visited.add(id);
 
-    const cfg = soundMap[id];
+    const entry = Object.entries(soundMap).find(([key]) => key === id);
+    const cfg = entry?.[1] as ISfxInspectableConfig | undefined;
     if (!cfg) return false;
 
     if (isSfxBusId(cfg.busId)) return true;
@@ -143,9 +160,9 @@ function setupProfilerSection(pane: Pane, audio: IDebuggableEngine): void {
     applyIcon(fProfile, 'fad-tachometer-alt', 'PERFORMANCE PROFILER');
 
     const fVoice = fProfile.addFolder({ title: 'VOICE MONITOR', expanded: true });
-    const voiceContainer = fVoice.element.querySelector('.tp-fldv_c') ?? fVoice.element;
-    const voiceMeter = new VoiceMeterWidget(voiceContainer as HTMLElement, resolveGlobalVoiceLimit(audio._debug));
-    const voiceList = new VoiceListWidget(voiceContainer as HTMLElement);
+    const voiceContainer = fVoice.element.querySelector<HTMLElement>('.tp-fldv_c') ?? fVoice.element;
+    const voiceMeter = new VoiceMeterWidget(voiceContainer, resolveGlobalVoiceLimit(audio._debug));
+    const voiceList = new VoiceListWidget(voiceContainer);
 
     const originalTick = profiler.tick.bind(profiler);
     profiler.tick = () => {
@@ -173,7 +190,11 @@ function setupProfilerSection(pane: Pane, audio: IDebuggableEngine): void {
     requestAnimationFrame(renderLoop);
 }
 
-function setupMasterControlSection(pane: Pane, PARAMS: IDebugParams, masterOutput: any): void {
+function setupMasterControlSection(
+    pane: Pane,
+    PARAMS: IDebugParams,
+    masterOutput: IMasterOutputDebug | undefined
+): void {
     const fMaster = pane.addFolder({ title: 'MASTER CONTROL' });
     applyIcon(fMaster, 'fad-stereo', 'MASTER CONTROL');
 
@@ -192,7 +213,12 @@ function setupMasterControlSection(pane: Pane, PARAMS: IDebugParams, masterOutpu
         });
 }
 
-function setupBusMonitoringSection(pane: Pane, PARAMS: IDebugParams, busSystem: any, BUS_IDS: string[]): void {
+function setupBusMonitoringSection(
+    pane: Pane,
+    PARAMS: IDebugParams,
+    busSystem: IBusSystemDebug | undefined,
+    BUS_IDS: string[]
+): void {
     if (BUS_IDS.length === 0) return;
 
     const fMonitor = pane.addFolder({ title: 'BUS MONITORING', expanded: false });
