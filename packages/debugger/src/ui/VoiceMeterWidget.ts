@@ -14,9 +14,9 @@ export class VoiceMeterWidget {
         this.container.innerHTML = `
             <div class="vm-header">
                 <span class="vm-title">Voice Count</span>
-                <span class="vm-value">0 / ${maxVoices}</span>
+                <span class="vm-value"></span>
             </div>
-            <div class="vm-track" style="--max-voices: ${maxVoices}">
+            <div class="vm-track">
                 <div class="vm-bar vm-bar-virtual"></div>
                 <div class="vm-bar vm-bar-hw"></div>
                 <div class="vm-ticks"></div>
@@ -30,6 +30,10 @@ export class VoiceMeterWidget {
         this.hwBar = this.container.querySelector('.vm-bar-hw') as HTMLElement;
         this.virtualBar = this.container.querySelector('.vm-bar-virtual') as HTMLElement;
         this.label = this.container.querySelector('.vm-value') as HTMLElement;
+        this.container
+            .querySelector<HTMLElement>('.vm-track')!
+            .style.setProperty('--max-voices', String(this.maxVoices));
+        this.label.textContent = `0 / ${this.maxVoices}`;
 
         parentContainer.append(this.container);
         this.injectStyles();

@@ -10,10 +10,12 @@ describe('VoiceMeterWidget', () => {
         document.body.append(container);
     });
 
-    it('should initialize with 0 / maxVoices', () => {
+    it('should initialize with 0 / maxVoices and set --max-voices CSS custom property safely', () => {
         new VoiceMeterWidget(container, 32);
         const label = container.querySelector('.vm-value') as HTMLElement;
+        const track = container.querySelector('.vm-track') as HTMLElement;
         expect(label.textContent).toBe('0 / 32');
+        expect(track.style.getPropertyValue('--max-voices')).toBe('32');
     });
 
     it('should update label and bars for hardware and virtual voices', () => {
