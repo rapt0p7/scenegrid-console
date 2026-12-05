@@ -52,7 +52,7 @@
     },
     "dependencies": {
         "@scene-grid/cli": "*",
-        "mcp-use": "2.8.2",
+        "mcp-use": "2.13.1",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
         "zod": "^4.4.3"
